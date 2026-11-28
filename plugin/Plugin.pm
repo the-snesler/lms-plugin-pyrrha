@@ -8,7 +8,7 @@ use base qw(Slim::Plugin::OPMLBased);
 use Digest::MD5 qw(md5_hex);
 use Slim::Utils::Log;
 use Slim::Utils::Prefs;
-use Plugins::Pyrrha::Pandora qw(getStationList getStationArtUrl addFeedback getStationDetail);
+use Plugins::Pyrrha::Pandora qw(getStationList getStationArtUrl addFeedback getStationDetail getGenreStations createStation);
 use Plugins::Pyrrha::Utils qw(trackMetadataForStreamUrl);
 
 sub getDisplayName () {
@@ -103,6 +103,79 @@ sub _makeStationItem {
   return $item;
 }
 
+sub _errorFeed {
+  my $error = shift;
+  return {
+    'items' => [{
+      'name' => $error,
+      'type' => 'textarea',
+    }],
+  };
+}
+
+
+# called when the user plays (or browses into) a genre station: add the
+# genre station to the user's station list and return it as a playable item
+sub _handleGenreStation {
+  my ($client, $callback, $args, $pt) = @_;
+
+  createStation(musicToken => $pt->{'musicToken'})->then(sub {
+  my $station = shift;
+
+  my $stationId = $station->{'stationId'} || $station->{'stationToken'};
+  my $usernameDigest = md5_hex($prefs->get('username'));
+
+  $callback->({
+    'items' => [{
+      'name'  => $station->{'stationName'},
+      'type'  => 'audio',
+      'url'   => "pyrrha://$usernameDigest/$stationId.mp3",
+      'image' => $station->{'artUrl'} || $defaultStationArtUrl,
+    }],
+  });
+
+  })->catch(sub {
+  my $error = shift;
+  $log->error('unable to create station: ' . $error);
+  $callback->(_errorFeed($error));
+  });
+}
+
+
+sub _handleGenreCategories {
+  my ($client, $callback, $args) = @_;
+
+  getGenreStations()->then(sub {
+  my $categories = shift;
+
+  my $items = [ map {
+    my $category = $_;
+    {
+      'name'  => $category->{'categoryName'},
+      'type'  => 'link',
+      'items' => [ map {
+        {
+          'name'        => $_->{'stationName'},
+          'type'        => 'playlist',
+          'on_select'   => 'play',
+          'image'       => $defaultStationArtUrl,
+          'url'         => \&_handleGenreStation,
+          'passthrough' => [{ 'musicToken' => $_->{'stationToken'} }],
+        }
+      } @{$category->{'stations'} || []} ],
+    }
+  } @$categories ];
+
+  $callback->({ 'items' => $items });
+
+  })->catch(sub {
+  my $error = shift;
+  $log->error('unable to get genre stations: ' . $error);
+  $callback->(_errorFeed($error));
+  });
+}
+
+
 sub handleFeed {
   my ($client, $callback, $args) = @_;
   my $query = $args->{'params'}->{'menu'};
@@ -120,18 +193,13 @@ sub handleFeed {
   my $username = $prefs->get('username');
   my $usernameDigest = md5_hex($username);
 
+  my $requestStationId = $args->{'params'}->{'_stationId'};
+
   # fetch the station list
   getStationList()->then(sub {
   my $stations = shift;
 
-  if (!(scalar @$stations)) {
-    # no stations
-    $callback->(\%opml);
-    return;
-  }
-
   # handle request for a single station
-  my $requestStationId = $args->{'params'}->{'_stationId'};
   if ($requestStationId) {
     my ($station) = grep { $requestStationId eq $_->{'stationId'} } @$stations;
     if ($station) {
@@ -153,6 +221,14 @@ sub handleFeed {
     }
     return;
   }
+
+  # genre stations go first so that their position in the menu is
+  # stable even as the user's station list changes
+  push @$items, {
+    'name' => Slim::Utils::Strings::cstring($client, 'PLUGIN_PYRRHA_GENRE_STATIONS'),
+    'type' => 'link',
+    'url'  => \&_handleGenreCategories,
+  };
 
   # return all stations
   my $stationSortKey = $prefs->get('stationSortOrder');

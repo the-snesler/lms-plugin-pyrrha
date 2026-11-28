@@ -10,6 +10,7 @@ not be tolerated.  _Invite the wrath of the Gods at your own risk._
 ## Limitations
 
 - Fetches your station list and plays your stations
+- Browses Pandora's genre stations; playing one adds it to your stations
 - Does not support account management
 - Does not support station curation
 

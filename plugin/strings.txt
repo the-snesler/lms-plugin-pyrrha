@@ -149,3 +149,8 @@ PLUGIN_PYRRHA_I_DONT_LIKE
 	RU	Песня мне не нравится
 	SV	Jag tycker inte om den här låten
 
+PLUGIN_PYRRHA_GENRE_STATIONS
+	DE	Genre-Sender
+	EN	Genre Stations
+	FR	Stations par genre
+

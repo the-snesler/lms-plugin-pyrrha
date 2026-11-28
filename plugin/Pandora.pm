@@ -3,7 +3,7 @@ package Plugins::Pyrrha::Pandora;
 use strict;
 
 use Exporter 'import';
-our @EXPORT_OK = qw(getWebService getStationList getPlaylist getStationArtUrl getAdMetadata registerAd addFeedback getStationDetail);
+our @EXPORT_OK = qw(getWebService getStationList getPlaylist getStationArtUrl getAdMetadata registerAd addFeedback getStationDetail getGenreStations createStation);
 
 use Slim::Utils::Prefs;
 use Slim::Networking::Async::HTTP;
@@ -32,6 +32,7 @@ my $json = JSON->new->utf8;
 my $WEBSVC_LIFETIME = (60 * 60 * 4) - (60 * 2);  # 4 hrs - 2 min grace
 my $STATIONLIST_PAGESIZE = 250;                  # How many stations to retrieve at a time
 my $STATIONART_SIZE = 500;                       # Size of station art to use. 90, 130, 500, 640, 1080
+my $GENRESTATIONS_LIFETIME = 60 * 60 * 4;        # genre stations rarely change
 
 
 my $expiredCacheItem = Promise::ES6->resolve({expiresAt => 0});
@@ -374,6 +375,100 @@ sub _getStationDetail {
   my $error = shift;
   $error = $error->{'message'} if ref $error eq 'HASH';
   die $error;
+  });
+}
+
+
+sub getGenreStations {
+  _getCachedPerishable(
+    key => 'genreStations',
+    lifetime => $GENRESTATIONS_LIFETIME,
+    refresh => sub {
+      $log->info('fetching genre stations');
+      return _getGenreStations();
+    }
+  );
+}
+
+sub _getGenreStations {
+  getWebService()->then(sub {
+  my $websvc = shift;
+
+  return $websvc->getGenreStations();
+
+  })->then(sub {
+  my $result = shift;
+
+  # list of {categoryName, stations => [{stationName, stationToken}, ...]}
+  return $result->{'categories'} || [];
+
+  })->catch(sub {
+  my $error = shift;
+
+  if (ref $error eq 'HASH') {
+    if ($error->{'apiCode'} == 1001) {
+      # auth token expired, clear our cached credentials
+      $log->info('auth token expired, clearing cache');
+      %cache = ();
+    }
+    $error = $error->{'message'}
+  }
+
+  die $error;
+
+  });
+}
+
+
+sub createStation {
+  my (%args) = @_;
+  # musicToken
+
+  my $musicToken = $args{'musicToken'};
+
+  # station creation can be triggered more than once by a single user
+  # action (e.g. a browse followed by a play), so briefly remember the
+  # result to avoid repeated api calls
+  return _getCachedPerishable(
+    key => 'createStation:' . $musicToken,
+    lifetime => 60,
+    refresh => sub {
+      $log->info('creating station from ' . $musicToken);
+      return _createStation(musicToken => $musicToken);
+    }
+  );
+}
+
+sub _createStation {
+  my (%args) = @_;
+
+  getWebService()->then(sub {
+  my $websvc = shift;
+
+  return $websvc->createStation(%args);
+
+  })->then(sub {
+  my $station = shift;
+
+  # the user's station list has changed, so make sure we fetch it anew
+  delete $cache{'stationList'};
+
+  return $station;
+
+  })->catch(sub {
+  my $error = shift;
+
+  if (ref $error eq 'HASH') {
+    if ($error->{'apiCode'} == 1001) {
+      # auth token expired, clear our cached credentials
+      $log->info('auth token expired, clearing cache');
+      %cache = ();
+    }
+    $error = $error->{'message'}
+  }
+
+  die $error;
+
   });
 }
 

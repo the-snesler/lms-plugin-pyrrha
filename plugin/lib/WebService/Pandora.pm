@@ -587,7 +587,7 @@ sub createStation {
 
     my $params = {};
 
-    # did they specify a music token, obtained via search?
+    # did they specify a music token, obtained via search or genre stations?
     if ( defined( $musicToken ) ) {
 
         $params->{'musicToken'} = $musicToken;
@@ -600,7 +600,7 @@ sub createStation {
         if ( !defined( $musicType ) ) {
 
             $self->error( "A musicType must be specified (either 'song' or 'artist') when supplying a track token." );
-            return;
+            return Promise::ES6->reject($self->error());
         }
 
         $params->{'trackToken'} = $trackToken;
@@ -611,32 +611,26 @@ sub createStation {
     else {
 
         $self->error( "Either musicToken or trackToken must be specified." );
-        return;
+        return Promise::ES6->reject($self->error());
     }
 
     # create the station.createStation method w/ appropriate params
-    my $method = WebService::Pandora::Method->new( name => 'station.createStation',
-                                                   partnerAuthToken => $self->{'partnerAuthToken'},
-                                                   userAuthToken => $self->{'userAuthToken'},
-                                                   partnerId => $self->{'partnerId'},
-                                                   userId => $self->{'userId'},
-                                                   syncTime => $self->{'syncTime'},
-                                                   host => $self->{'partner'}{'host'},
-                                                   ssl => 0,
-                                                   encrypt => 1,
-                                                   cryptor => $self->{'cryptor'},
-                                                   timeout => $self->{'timeout'},
-                                                   params => $params );
+    my $method = WebService::Pandora::Method->new(
+        name => 'station.createStation',
+        partnerAuthToken => $self->{'partnerAuthToken'},
+        userAuthToken => $self->{'userAuthToken'},
+        partnerId => $self->{'partnerId'},
+        userId => $self->{'userId'},
+        syncTime => $self->{'syncTime'},
+        host => $self->{'partner'}{'host'},
+        ssl => 1,
+        encrypt => 1,
+        cryptor => $self->{'cryptor'},
+        timeout => $self->{'timeout'},
+        params => $params
+      );
 
-    my $ret = $method->execute();
-
-    if ( !$ret ) {
-
-        $self->error( $method->error() );
-        return;
-    }
-
-    return $ret;
+    return $method->execute();
 }
 
 sub renameStation {
@@ -840,28 +834,22 @@ sub getGenreStations {
     my ( $self ) = @_;
 
     # create the station.getGenreStations method w/ appropriate params
-    my $method = WebService::Pandora::Method->new( name => 'station.getGenreStations',
-                                                   partnerAuthToken => $self->{'partnerAuthToken'},
-                                                   userAuthToken => $self->{'userAuthToken'},
-                                                   partnerId => $self->{'partnerId'},
-                                                   userId => $self->{'userId'},
-                                                   syncTime => $self->{'syncTime'},
-                                                   host => $self->{'partner'}{'host'},
-                                                   ssl => 0,
-                                                   encrypt => 1,
-                                                   cryptor => $self->{'cryptor'},
-                                                   timeout => $self->{'timeout'},
-                                                   params => {} );
+    my $method = WebService::Pandora::Method->new(
+        name => 'station.getGenreStations',
+        partnerAuthToken => $self->{'partnerAuthToken'},
+        userAuthToken => $self->{'userAuthToken'},
+        partnerId => $self->{'partnerId'},
+        userId => $self->{'userId'},
+        syncTime => $self->{'syncTime'},
+        host => $self->{'partner'}{'host'},
+        ssl => 1,
+        encrypt => 1,
+        cryptor => $self->{'cryptor'},
+        timeout => $self->{'timeout'},
+        params => {}
+      );
 
-    my $ret = $method->execute();
-
-    if ( !$ret ) {
-
-        $self->error( $method->error() );
-        return;
-    }
-
-    return $ret;
+    return $method->execute();
 }
 
 sub getGenreStationsChecksum {
